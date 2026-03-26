@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GradeMyWrite — Writing Clarity Tool</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } }
+    }
+  </script>
+  <style>
+    mark.hl-very-hard { background: #fca5a5; color: inherit; border-radius: 2px; }
+    mark.hl-hard      { background: #fde047; color: inherit; border-radius: 2px; }
+    mark.hl-adverb    { background: #93c5fd; color: inherit; border-radius: 2px; }
+    mark.hl-passive   { background: #7dd3fc; color: inherit; border-radius: 2px; }
+    mark.hl-qualifier { background: #60a5fa; color: inherit; border-radius: 2px; }
+    mark.hl-complex   { background: #c4b5fd; color: inherit; border-radius: 2px; }
+    mark.hl-cliche    { background: #fdba74; color: inherit; border-radius: 2px; }
+    mark.hl-repetition{ background: #5eead4; color: inherit; border-radius: 2px; }
+    mark.hl-consec    { background: transparent; border-bottom: 2px solid #f472b6; border-radius: 0; }
+
+    .dark mark.hl-very-hard  { background: #7f1d1d; color: #fecaca; }
+    .dark mark.hl-hard       { background: #713f12; color: #fef08a; }
+    .dark mark.hl-adverb     { background: #1e3a5f; color: #bfdbfe; }
+    .dark mark.hl-passive    { background: #0c4a6e; color: #bae6fd; }
+    .dark mark.hl-qualifier  { background: #1e40af; color: #bfdbfe; }
+    .dark mark.hl-complex    { background: #4c1d95; color: #ddd6fe; }
+    .dark mark.hl-cliche     { background: #7c2d12; color: #fed7aa; }
+    .dark mark.hl-repetition { background: #134e4a; color: #99f6e4; }
+    .dark mark.hl-consec     { background: transparent; border-bottom: 2px solid #f472b6; }
+
+    .tooltip-popup {
+      position: fixed; z-index: 1000;
+      background: white; border: 1px solid #e5e7eb;
+      border-radius: 8px; padding: 10px 14px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+      max-width: 280px; font-size: 13px; line-height: 1.5;
+    }
+    .dark .tooltip-popup { background: #1f2937; border-color: #374151; color: #f3f4f6; }
+
+    #editor-area {
+      outline: none; min-height: 400px;
+      line-height: 1.8; font-size: 17px; caret-color: #111;
+    }
+    .dark #editor-area { caret-color: #f9fafb; }
+    #editor-area:empty::before {
+      content: attr(data-placeholder); color: #9ca3af; pointer-events: none;
+    }
+
+    .rhythm-bar { transition: height 0.3s ease; cursor: pointer; }
+    .rhythm-bar:hover { opacity: 0.7; }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+    .dark ::-webkit-scrollbar-thumb { background: #4b5563; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const READABILITY_TARGETS = {
+  accessible: { label: 'Accessible', grade: 6 },
+  default:    { label: 'Default',    grade: 9 },
+  technical:  { label: 'Technical',  grade: 12 },
+};
+
+const ADVERB_EXCLUSIONS = new Set([
+  'only','early','family','likely','lovely','friendly','lonely','ugly',
+  'deadly','lively','silly','holy','belly','ally','bully','daily','rally',
+  'tally','valley','really','very','already','finally','nearly','clearly',
+  'simply','hardly','barely','mostly','lately','fly','dry','sky',
+]);
+
+const QUALIFIERS = [
+  'maybe','perhaps','possibly','probably','i think','i believe','i feel',
+  'sort of','kind of','a bit','somewhat','rather','quite','fairly','almost',
+  'usually','mostly','in my opinion','it seems','it appears','apparently',
+  'i suppose','i guess','more or less','to some extent','in a way',
+  'for the most part','in some ways','relatively','essentially','generally',
+  'basically','largely','roughly','approximately','around','nearly',
+];
+
+const COMPLEX_WORDS = {
+  'utilize':'use','utilise':'use','commence':'start','terminate':'end',
+  'approximately':'about','additional':'more','assistance':'help',
+  'attempt':'try','demonstrate':'show','facilitate':'help',
+  'implement':'do','numerous':'many','obtain':'get',
+  'regarding':'about','sufficient':'enough','purchase':'buy','inquire':'ask',
+  'require':'need','indicate':'show','provide':'give',
+  'ensure':'make sure','inform':'tell',
+  'encounter':'meet','possess':'have','maintain':'keep','represent':'show',
+  'constitute':'make up','subsequently':'then','previously':'before',
+  'frequently':'often','occasionally':'sometimes','immediately':'now',
+  'residence':'home','employment':'work','individual':'person',
+  'component':'part','initiate':'start','accomplish':'do','determine':'find',
+  'formulate':'make','generate':'make','identify':'find','modify':'change',
+  'monitor':'watch','notify':'tell','optimize':'improve','prioritize':'rank',
+  'validate':'check','verify':'check',
+  'accumulate':'gather','administer':'manage','allocate':'give','anticipate':'expect',
+  'collaborate':'work together','comprehend':'understand','contribute':'add',
+  'coordinate':'manage','eliminate':'remove',
+  'enhance':'improve','establish':'set up','evaluate':'assess','exceed':'go beyond',
+  'expedite':'speed up','finalize':'finish','incorporate':'include',
+  'leverage':'use','mitigate':'reduce','necessitate':'need','optimal':'best',
+  'proceed':'go','prohibit':'ban','rationale':'reason',
+  'reimburse':'pay back','reside':'live','resolve':'fix','retain':'keep',
+  'subsequent':'next','transmit':'send',
+};
+
+const CLICHES = [
+  'at the end of the day','think outside the box','move the needle',
+  'low-hanging fruit','circle back','touch base','deep dive','bandwidth',
+  'in the pipeline','game changer','paradigm shift','hit the ground running',
+  'back to basics','at this point in time','the fact of the matter',
+  'when all is said and done','easier said than done','par for the course',
+  'bite the bullet','break new ground','burn the midnight oil','cut to the chase',
+  'get the ball rolling','in the ballpark','missed the boat','on the same page',
+  'reinvent the wheel','step up to the plate','the bottom line','throw under the bus',
+  'up in the air','add insult to injury','at a loss for words','back against the wall',
+  'beat around the bush','bend over backwards','between a rock and a hard place',
+  'blessing in disguise','bring to the table','cost an arm and a leg',
+  'cross that bridge when we come to it','elephant in the room','few and far between',
+  'go back to the drawing board','hit the nail on the head','in the same boat',
+  'jump on the bandwagon','keep your eye on the ball','last but not least',
+  'leave no stone unturned','level playing field','make ends meet',
+  'needle in a haystack','no pain no gain','once in a blue moon',
+  'perfect storm','pulling your leg','raising the bar','right off the bat',
+  'silver bullet','slippery slope','state of the art',
+  'the ball is in your court','the best of both worlds','think on your feet',
+  'throwing caution to the wind','too little too late','under the weather',
+  'up for grabs','win-win situation','worth its weight in gold',
+  'at the drop of a hat','barking up the wrong tree','burn bridges',
+  'caught red-handed','change of heart','crystal clear',
+  'every cloud has a silver lining','face the music',
+  'for all intents and purposes','get out of hand',
+  'give the benefit of the doubt','go the extra mile','in a nutshell',
+  'in the nick of time','it is what it is','let the cat out of the bag',
+  'light at the end of the tunnel','moving forward','on the fence',
+  'pushing the envelope','the writing is on the wall','time will tell',
+  'under the radar','up to speed','without further ado',
+];
+
+const STOP_WORDS = new Set([
+  'the','a','an','is','are','was','were','in','on','at','to','of','and',
+  'but','or','for','nor','so','yet','both','either','not','only','own',
+  'same','than','too','very','can','will','just','as','with','from',
+  'by','about','into','through','during','before','after','above','below',
+  'between','each','few','more','most','other','some','such','this','that',
+  'these','those','then','there','here','when','where','who','which','how',
+  'all','any','every','no','none','one','two','three',
+  'i','me','my','we','our','you','your','he','his','she','her','they','their',
+  'it','its','be','been','being','have','has','had','do','does','did',
+  'would','could','should','may','might','must','shall','what','if','up',
+  'out','over','under','again','further','also','back','get','go','make',
+  'like','know','think','see','come','want','use','find','give','tell',
+  'work','call','try','ask','need','feel','keep','let','put','seem',
+  'leave','show','hear','play','run','move','live','believe','hold',
+  'bring','happen','write','provide','sit','stand','lose','pay','meet',
+  'include','continue','set','learn','change','lead','understand','watch',
+  'follow','stop','create','speak','read','spend','grow','open','walk',
+  'win','offer','remember','love','consider','appear','buy','wait','serve',
+  'die','send','build','stay','fall','cut','reach','kill','remain','raise',
+]);
+
+// ─── Analysis Engine ──────────────────────────────────────────────────────────
+
+function countSyllables(word) {
+  word = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (!word) return 0;
+  const matches = word.match(/[aeiouy]+/g);
+  let count = matches ? matches.length : 1;
+  if (word.endsWith('e') && count > 1) count--;
+  return Math.max(1, count);
+}
+
+function computeFK(text) {
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+  const words = text.trim().split(/\s+/).filter(w => w.length > 0);
+  if (!sentences.length || !words.length) return 0;
+  const syllables = words.reduce((sum, w) => sum + countSyllables(w), 0);
+  return 0.39 * (words.length / sentences.length) + 11.8 * (syllables / words.length) - 15.59;
+}
+
+function splitSentences(text) {
+  const results = [];
+  const regex = /[^.!?]*[.!?]+|[^.!?]+$/g;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const s = match[0];
+    if (s.trim().length > 2) {
+      results.push({ text: s, start: match.index, end: match.index + s.length });
+    }
+  }
+  return results;
+}
+
+function analyzeText(text, targetGrade) {
+  const issues = { veryHard:[], hard:[], adverb:[], passive:[], qualifier:[], complex:[], cliche:[], repetition:[], consec:[] };
+  if (!text.trim()) return issues;
+
+  const sentences = splitSentences(text);
+
+  sentences.forEach(({ text: s, start }) => {
+    const grade = computeFK(s);
+    if (grade > targetGrade + 5) issues.veryHard.push({ start, end: start + s.length });
+    else if (grade > targetGrade) issues.hard.push({ start, end: start + s.length });
+  });
+
+  const adverbRe = /\b(\w+ly)\b/gi;
+  let m;
+  while ((m = adverbRe.exec(text)) !== null) {
+    if (!ADVERB_EXCLUSIONS.has(m[1].toLowerCase()))
+      issues.adverb.push({ start: m.index, end: m.index + m[0].length, word: m[1] });
+  }
+
+  const passiveRe = /\b(am|is|are|was|were|be|been|being)\s+(\w+\s+)?\w+ed\b/gi;
+  while ((m = passiveRe.exec(text)) !== null)
+    issues.passive.push({ start: m.index, end: m.index + m[0].length, phrase: m[0] });
+
+  [...QUALIFIERS].sort((a, b) => b.length - a.length).forEach(q => {
+    const re = new RegExp(`\\b${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
+    while ((m = re.exec(text)) !== null)
+      issues.qualifier.push({ start: m.index, end: m.index + m[0].length, phrase: m[0] });
+  });
+
+  Object.entries(COMPLEX_WORDS).sort((a, b) => b[0].length - a[0].length).forEach(([complex, simple]) => {
+    const re = new RegExp(`\\b${complex.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
+    while ((m = re.exec(text)) !== null)
+      issues.complex.push({ start: m.index, end: m.index + m[0].length, word: m[0], suggestion: simple });
+  });
+
+  [...CLICHES].sort((a, b) => b.length - a.length).forEach(phrase => {
+    const re = new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
+    while ((m = re.exec(text)) !== null)
+      issues.cliche.push({ start: m.index, end: m.index + m[0].length, phrase: m[0] });
+  });
+
+  const words = text.toLowerCase().match(/\b[a-z]{3,}\b/g) || [];
+  if (words.length >= 20) {
+    const freq = {};
+    words.forEach(w => { if (!STOP_WORDS.has(w)) freq[w] = (freq[w] || 0) + 1; });
+    const threshold = Math.max(3, (words.length / 100) * 3);
+    const repeated = new Set(Object.keys(freq).filter(w => freq[w] >= threshold));
+    if (repeated.size > 0) {
+      const wordRe = /\b[a-z]{3,}\b/gi;
+      while ((m = wordRe.exec(text)) !== null) {
+        const w = m[0].toLowerCase();
+        if (repeated.has(w))
+          issues.repetition.push({ start: m.index, end: m.index + m[0].length, word: w, count: freq[w] });
+      }
+    }
+  }
+
+  if (sentences.length >= 2) {
+    const firstWords = sentences.map(s => s.text.trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z]/g,''));
+    for (let i = 1; i < sentences.length; i++) {
+      if (firstWords[i] && firstWords[i] === firstWords[i - 1]) {
+        if (!issues.consec.find(c => c.start === sentences[i-1].start))
+          issues.consec.push({ start: sentences[i-1].start, end: sentences[i-1].start + sentences[i-1].text.length, word: firstWords[i] });
+        issues.consec.push({ start: sentences[i].start, end: sentences[i].start + sentences[i].text.length, word: firstWords[i] });
+      }
+    }
+  }
+
+  return issues;
+}
+
+// ─── Highlight Builder ────────────────────────────────────────────────────────
+
+const CLASS_MAP = {
+  veryHard:'hl-very-hard', hard:'hl-hard', adverb:'hl-adverb',
+  passive:'hl-passive', qualifier:'hl-qualifier', complex:'hl-complex',
+  cliche:'hl-cliche', repetition:'hl-repetition', consec:'hl-consec',
+};
+
+function buildHighlightedHTML(text, issues, visibility) {
+  if (!text) return '';
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const ranges = [];
+  const add = (type, arr) => { if (visibility[type]) arr.forEach(i => ranges.push({...i, type})); };
+  add('veryHard', issues.veryHard); add('hard', issues.hard);
+  add('cliche', issues.cliche); add('repetition', issues.repetition);
+  add('consec', issues.consec); add('adverb', issues.adverb);
+  add('passive', issues.passive); add('qualifier', issues.qualifier);
+  add('complex', issues.complex);
+  ranges.sort((a, b) => a.start - b.start || b.end - a.end);
+  const selected = []; let lastEnd = -1;
+  for (const r of ranges) { if (r.start >= lastEnd) { selected.push(r); lastEnd = r.end; } }
+  let html = '', cursor = 0;
+  for (const r of selected) {
+    if (r.start > cursor) html += esc(text.slice(cursor, r.start));
+    let da = '';
+    if (r.suggestion) da += ` data-suggestion="${esc(r.suggestion)}"`;
+    if (r.phrase) da += ` data-phrase="${esc(r.phrase)}"`;
+    if (r.word) da += ` data-word="${esc(r.word)}"`;
+    if (r.count) da += ` data-count="${r.count}"`;
+    html += `<mark class="${CLASS_MAP[r.type]}" data-type="${r.type}"${da}>${esc(text.slice(r.start, r.end))}</mark>`;
+    cursor = r.end;
+  }
+  if (cursor < text.length) html += esc(text.slice(cursor));
+  return html.replace(/\n/g, '<br>');
+}
+
+// ─── Stats ────────────────────────────────────────────────────────────────────
+
+function computeStats(text) {
+  const words = text.trim() ? text.trim().split(/\s+/) : [];
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+  const paragraphs = text.split(/\n\n+/).filter(p => p.trim().length > 0);
+  const wc = words.length;
+  return {
+    words: wc,
+    letters: (text.match(/[a-zA-Z]/g) || []).length,
+    characters: text.length,
+    sentences: sentences.length,
+    paragraphs: paragraphs.length,
+    readingTime: Math.ceil(wc / 238) || 0,
+    speakingTime: Math.ceil(wc / 130) || 0,
+    fkGrade: computeFK(text),
+  };
+}
+
+function gradeLabel(grade) {
+  if (grade <= 9)  return { label: 'Good',       color: 'text-green-600 dark:text-green-400' };
+  if (grade <= 12) return { label: 'OK',          color: 'text-yellow-600 dark:text-yellow-400' };
+  return             { label: 'Needs Work',  color: 'text-red-600 dark:text-red-400' };
+}
+
+// ─── Cursor Utilities ─────────────────────────────────────────────────────────
+
+function getCaretPosition(el) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return 0;
+  const r = sel.getRangeAt(0).cloneRange();
+  r.selectNodeContents(el); r.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset);
+  return r.toString().length;
+}
+
+function setCaretPosition(el, pos) {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const stack = [el]; let charCount = 0, found = false;
+  while (stack.length && !found) {
+    const node = stack.pop();
+    if (node.nodeType === 3) {
+      const next = charCount + node.length;
+      if (pos <= next) {
+        const r = document.createRange();
+        r.setStart(node, pos - charCount); r.collapse(true);
+        sel.removeAllRanges(); sel.addRange(r); found = true;
+      }
+      charCount = next;
+    } else {
+      [...node.childNodes].reverse().forEach(c => stack.push(c));
+    }
+  }
+}
+
+function getTextFromEditor(el) {
+  let text = '';
+  const walk = node => {
+    if (node.nodeType === 3) text += node.nodeValue;
+    else if (node.nodeName === 'BR') text += '\n';
+    else { node.childNodes.forEach(walk); if (['P','DIV'].includes(node.nodeName) && node !== el) text += '\n'; }
+  };
+  walk(el);
+  return text;
+}
+
+// ─── Components ───────────────────────────────────────────────────────────────
+
+function RhythmChart({ text }) {
+  const sentences = splitSentences(text);
+  if (!sentences.length) return null;
+  const maxW = Math.max(...sentences.map(s => s.text.trim().split(/\s+/).length));
+  return (
+    <div className="mt-3 px-2">
+      <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Sentence Length Rhythm</p>
+      <div className="flex items-end gap-0.5 h-14 overflow-x-auto pb-1">
+        {sentences.map((s, i) => {
+          const wc = s.text.trim().split(/\s+/).length;
+          const h = Math.max(4, Math.round((wc / maxW) * 50));
+          const bg = wc <= 10 ? '#4ade80' : wc <= 20 ? '#facc15' : '#f87171';
+          return <div key={i} className="rhythm-bar flex-shrink-0 rounded-t" style={{width:8,height:h,background:bg}} title={`${wc} words`} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Tooltip({ data, pos, onClose, onAction }) {
+  if (!data) return null;
+  const msgs = {
+    veryHard: 'Very hard to read. Consider splitting into shorter sentences.',
+    hard: 'Hard to read. Try simplifying or splitting.',
+    adverb: `Adverb: "${data.word}". Use a stronger verb instead.`,
+    passive: `Passive voice: "${data.phrase}". Rewrite in active voice.`,
+    qualifier: `Qualifier: "${data.phrase}". Remove hedging language.`,
+    complex: `"${data.word}" → try: "${data.suggestion}"`,
+    cliche: `Cliché detected. Express this more directly.`,
+    repetition: `"${data.word}" appears ${data.count} times. Vary your word choice.`,
+    consec: `Two sentences start with "${data.word}". Vary your openings.`,
+  };
+  return (
+    <div className="tooltip-popup" style={{top: pos.y+10, left: pos.x, transform:'translateX(-50%)'}}>
+      <p className="mb-2 pr-4">{msgs[data.type] || ''}</p>
+      {data.type === 'qualifier' && (
+        <button onClick={() => onAction('removeQualifier', data)} className="px-3 py-1 bg-blue-500 text-white rounded text-xs hover:bg-blue-600 mr-1">Remove</button>
+      )}
+      {data.type === 'complex' && (
+        <button onClick={() => onAction('swapComplex', data)} className="px-3 py-1 bg-purple-500 text-white rounded text-xs hover:bg-purple-600">Use "{data.suggestion}"</button>
+      )}
+      <button onClick={onClose} className="absolute top-1.5 right-2 text-gray-400 hover:text-gray-600 text-xs font-bold">✕</button>
+    </div>
+  );
+}
+
+function IssueRow({ type, label, colorDot, count, visible, onToggle }) {
+  return (
+    <div className="flex items-center justify-between py-1">
+      <div className="flex items-center gap-2">
+        <button onClick={() => onToggle(type)} className={`text-sm transition-opacity ${visible ? 'opacity-100' : 'opacity-30'} hover:opacity-60`} title={visible ? 'Hide' : 'Show'}>👁</button>
+        <span className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-gray-300">
+          <span className="w-2.5 h-2.5 rounded-sm inline-block flex-shrink-0" style={{background:colorDot}}></span>
+          {label}
+        </span>
+      </div>
+      <span className="text-sm font-semibold text-gray-800 dark:text-gray-200 ml-2">{count}</span>
+    </div>
+  );
+}
+
+function Sidebar({ stats, issues, visibility, onToggleVisibility, target, onTargetChange }) {
+  const [showMore, setShowMore] = useState(false);
+  const [showWeak, setShowWeak] = useState(false);
+  const { label, color } = gradeLabel(stats.fkGrade);
+  const c = {
+    veryHard: issues.veryHard.length,
+    hard: issues.hard.length,
+    adverb: issues.adverb.length,
+    passive: issues.passive.length,
+    qualifier: issues.qualifier.length,
+    complex: issues.complex.length,
+    cliche: issues.cliche.length,
+    repetition: [...new Set(issues.repetition.map(r => r.word))].length,
+    consec: Math.floor(issues.consec.length / 2),
+  };
+  const weakeners = c.adverb + c.passive + c.qualifier;
+
+  return (
+    <div className="w-60 flex-shrink-0 bg-gray-50 dark:bg-gray-800 border-l border-gray-200 dark:border-gray-700 p-4 overflow-y-auto text-sm">
+      <div className="text-center mb-4">
+        <div className="text-5xl font-bold text-gray-900 dark:text-gray-100">{stats.fkGrade > 0 ? Math.round(stats.fkGrade) : '—'}</div>
+        <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">Readability Grade</div>
+        <div className={`text-sm font-semibold mt-1 ${color}`}>{stats.fkGrade > 0 ? label : '—'}</div>
+      </div>
+
+      <div className="mb-4">
+        <label className="text-xs font-medium text-gray-500 dark:text-gray-400 block mb-1">Target Audience</label>
+        <select value={target} onChange={e => onTargetChange(e.target.value)}
+          className="w-full text-xs border border-gray-300 dark:border-gray-600 rounded px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200">
+          {Object.entries(READABILITY_TARGETS).map(([k,v]) => (
+            <option key={k} value={k}>{v.label} (Grade {v.grade})</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="flex justify-between items-center py-2 border-t border-gray-200 dark:border-gray-700">
+        <span className="text-gray-600 dark:text-gray-400">Words</span>
+        <span className="font-semibold text-gray-800 dark:text-gray-200">{stats.words.toLocaleString()}</span>
+      </div>
+      <div className="text-xs text-gray-500 dark:text-gray-400 py-0.5">{stats.readingTime} min read · {stats.speakingTime} min speak</div>
+
+      <button onClick={() => setShowMore(v=>!v)} className="text-xs text-blue-500 hover:text-blue-700 dark:text-blue-400 mt-1">
+        {showMore ? '▲ Less stats' : '▼ More stats'}
+      </button>
+      {showMore && (
+        <div className="mt-2 space-y-1 border-t border-gray-200 dark:border-gray-700 pt-2">
+          {[['Letters',stats.letters],['Characters',stats.characters],['Sentences',stats.sentences],['Paragraphs',stats.paragraphs]].map(([k,v]) => (
+            <div key={k} className="flex justify-between text-xs">
+              <span className="text-gray-600 dark:text-gray-400">{k}</span>
+              <span className="font-medium text-gray-800 dark:text-gray-200">{v.toLocaleString()}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 border-t border-gray-200 dark:border-gray-700 pt-3">
+        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">Highlights</p>
+        <IssueRow type="veryHard" label="Very hard sentences" colorDot="#fca5a5" count={c.veryHard} visible={visibility.veryHard} onToggle={onToggleVisibility} />
+        <IssueRow type="hard" label="Hard sentences" colorDot="#fde047" count={c.hard} visible={visibility.hard} onToggle={onToggleVisibility} />
+        <IssueRow type="cliche" label="Clichés" colorDot="#fdba74" count={c.cliche} visible={visibility.cliche} onToggle={onToggleVisibility} />
+        <IssueRow type="complex" label="Complex words" colorDot="#c4b5fd" count={c.complex} visible={visibility.complex} onToggle={onToggleVisibility} />
+        <IssueRow type="repetition" label="Overused words" colorDot="#5eead4" count={c.repetition} visible={visibility.repetition} onToggle={onToggleVisibility} />
+        <IssueRow type="consec" label="Repeated starts" colorDot="#f9a8d4" count={c.consec} visible={visibility.consec} onToggle={onToggleVisibility} />
+      </div>
+
+      <div className="mt-4 border-t border-gray-200 dark:border-gray-700 pt-3">
+        <div className="flex justify-between items-center">
+          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Weakeners</span>
+          <span className="text-sm font-bold text-gray-800 dark:text-gray-200">{weakeners}</span>
+        </div>
+        <button onClick={() => setShowWeak(v=>!v)} className="text-xs text-blue-500 hover:text-blue-700 dark:text-blue-400 mt-1">
+          {showWeak ? '▲ Hide details' : '▼ View details'}
+        </button>
+        {showWeak && (
+          <div className="mt-1 space-y-0.5">
+            <IssueRow type="adverb" label="Adverbs" colorDot="#93c5fd" count={c.adverb} visible={visibility.adverb} onToggle={onToggleVisibility} />
+            <IssueRow type="passive" label="Passive voice" colorDot="#7dd3fc" count={c.passive} visible={visibility.passive} onToggle={onToggleVisibility} />
+            <IssueRow type="qualifier" label="Qualifiers" colorDot="#60a5fa" count={c.qualifier} visible={visibility.qualifier} onToggle={onToggleVisibility} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Toolbar({ mode, onModeToggle, onExport, onCopy, onClear, darkMode, onDarkToggle, saveStatus }) {
+  const [exportOpen, setExportOpen] = useState(false);
+  return (
+    <div className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 flex-wrap select-none">
+      <span className="font-bold text-gray-900 dark:text-gray-100 text-sm mr-1">GradeMyWrite</span>
+      <button onClick={onModeToggle}
+        className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${mode==='write' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'}`}>
+        {mode === 'write' ? '✏️ Write' : '🔍 Edit'}
+      </button>
+      <div className="relative">
+        <button onClick={() => setExportOpen(v=>!v)}
+          className="px-3 py-1.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">
+          Export ▾
+        </button>
+        {exportOpen && (
+          <div className="absolute top-full left-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded shadow-lg z-50 text-xs min-w-max">
+            {['.txt','.md','.html'].map(ext => (
+              <button key={ext} onClick={() => { onExport(ext); setExportOpen(false); }}
+                className="block w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300">{ext}</button>
+            ))}
+          </div>
+        )}
+      </div>
+      <button onClick={onCopy} className="px-3 py-1.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">Copy</button>
+      <button onClick={onClear} className="px-3 py-1.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">Clear</button>
+      <button onClick={onDarkToggle} className="px-3 py-1.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600" title="Toggle dark mode">
+        {darkMode ? '☀️' : '🌙'}
+      </button>
+      <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">{saveStatus}</span>
+    </div>
+  );
+}
+
+// ─── Main App ─────────────────────────────────────────────────────────────────
+
+function App() {
+  const [text, setText] = useState('');
+  const [mode, setMode] = useState('edit');
+  const [target, setTarget] = useState('default');
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('gmw-dark') === '1');
+  const [saveStatus, setSaveStatus] = useState('');
+  const [issues, setIssues] = useState({ veryHard:[],hard:[],adverb:[],passive:[],qualifier:[],complex:[],cliche:[],repetition:[],consec:[] });
+  const [visibility, setVisibility] = useState({ veryHard:true,hard:true,adverb:true,passive:true,qualifier:true,complex:true,cliche:true,repetition:true,consec:true });
+  const [tooltip, setTooltip] = useState(null);
+
+  const editorRef = useRef(null);
+  const analysisTimer = useRef(null);
+  const saveTimer = useRef(null);
+  const isComposing = useRef(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('gmw-text');
+    if (saved) { setText(saved); doAnalyze(saved, target); }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    localStorage.setItem('gmw-dark', darkMode ? '1' : '0');
+  }, [darkMode]);
+
+  function doAnalyze(t, tgt) {
+    setIssues(analyzeText(t, READABILITY_TARGETS[tgt]?.grade ?? 9));
+  }
+
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el) return;
+    const caretPos = document.activeElement === el ? getCaretPosition(el) : null;
+    const newHTML = mode === 'write'
+      ? text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')
+      : buildHighlightedHTML(text, issues, visibility);
+    if (el.innerHTML !== newHTML) {
+      el.innerHTML = newHTML;
+      if (caretPos !== null) { try { setCaretPosition(el, caretPos); } catch(e){} }
+    }
+  }, [text, issues, mode, visibility]);
+
+  function handleInput() {
+    if (isComposing.current) return;
+    const el = editorRef.current;
+    if (!el) return;
+    const newText = getTextFromEditor(el);
+    setText(newText);
+    clearTimeout(analysisTimer.current);
+    analysisTimer.current = setTimeout(() => doAnalyze(newText, target), 300);
+    setSaveStatus('Unsaved changes');
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      localStorage.setItem('gmw-text', newText);
+      setSaveStatus('Saved');
+      setTimeout(() => setSaveStatus(''), 2000);
+    }, 1000);
+  }
+
+  useEffect(() => { doAnalyze(text, target); }, [target]);
+
+  function handleEditorClick(e) {
+    const mark = e.target.closest('mark[data-type]');
+    if (!mark) { setTooltip(null); return; }
+    const rect = mark.getBoundingClientRect();
+    setTooltip({
+      data: { type: mark.dataset.type, word: mark.dataset.word, phrase: mark.dataset.phrase, suggestion: mark.dataset.suggestion, count: mark.dataset.count ? +mark.dataset.count : undefined },
+      pos: { x: rect.left + rect.width / 2, y: rect.bottom },
+    });
+  }
+
+  function applyText(newText) {
+    setText(newText);
+    localStorage.setItem('gmw-text', newText);
+    setSaveStatus('Saved');
+    doAnalyze(newText, target);
+  }
+
+  function handleTooltipAction(action, data) {
+    if (action === 'removeQualifier') {
+      applyText(text.replace(new RegExp(`\\b${data.phrase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`,'i'),'').replace(/\s{2,}/g,' ').trim());
+    } else if (action === 'swapComplex') {
+      applyText(text.replace(new RegExp(`\\b${data.word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`,'i'), data.suggestion));
+    }
+    setTooltip(null);
+  }
+
+  function handleExport(ext) {
+    let content = text, mime = 'text/plain', filename = 'essay' + ext;
+    if (ext === '.md') mime = 'text/markdown';
+    else if (ext === '.html') { content = `<!DOCTYPE html>\n<html>\n<head><meta charset="UTF-8"><title>Export</title></head>\n<body>\n${text.replace(/\n/g,'<br>')}\n</body>\n</html>`; mime = 'text/html'; }
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([content],{type:mime})), download: filename });
+    a.click(); URL.revokeObjectURL(a.href);
+  }
+
+  function handleCopy() {
+    navigator.clipboard.writeText(text).then(() => { setSaveStatus('Copied!'); setTimeout(() => setSaveStatus(''), 2000); });
+  }
+
+  function handleClear() {
+    if (text && window.confirm('Clear all text? This cannot be undone.')) applyText('');
+  }
+
+  const stats = computeStats(text);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-white dark:bg-gray-900 font-sans" onClick={() => {}}>
+      <Toolbar mode={mode} onModeToggle={() => setMode(m => m==='write'?'edit':'write')}
+        onExport={handleExport} onCopy={handleCopy} onClear={handleClear}
+        darkMode={darkMode} onDarkToggle={() => setDarkMode(d=>!d)} saveStatus={saveStatus} />
+
+      <div className="flex flex-1 overflow-hidden">
+        <div className="flex-1 flex flex-col overflow-y-auto">
+          <div className="flex-1 p-6 max-w-3xl mx-auto w-full">
+            <div
+              ref={editorRef}
+              id="editor-area"
+              contentEditable
+              suppressContentEditableWarning
+              data-placeholder="Start writing here…"
+              onInput={handleInput}
+              onCompositionStart={() => { isComposing.current = true; }}
+              onCompositionEnd={() => { isComposing.current = false; handleInput(); }}
+              onClick={handleEditorClick}
+              className="text-gray-900 dark:text-gray-100 focus:outline-none"
+              spellCheck
+            />
+          </div>
+          {text.trim() && mode === 'edit' && (
+            <div className="border-t border-gray-200 dark:border-gray-700 px-6 py-3 max-w-3xl mx-auto w-full">
+              <RhythmChart text={text} />
+            </div>
+          )}
+        </div>
+
+        {mode === 'edit' && (
+          <Sidebar stats={stats} issues={issues} visibility={visibility}
+            onToggleVisibility={type => setVisibility(v => ({...v,[type]:!v[type]}))}
+            target={target} onTargetChange={setTarget} />
+        )}
+      </div>
+
+      {tooltip && (
+        <Tooltip data={tooltip.data} pos={tooltip.pos}
+          onClose={() => setTooltip(null)} onAction={handleTooltipAction} />
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
