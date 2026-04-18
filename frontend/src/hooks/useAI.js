@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { safeSetItem } from './useLocalStorage.js';
 
 const AI_QUOTA_KEY = 'gmw-ai-quota';
 const DEFAULT_LIMIT = 5000; // Individual 5K plan equivalent
@@ -17,7 +18,7 @@ function getQuota() {
 }
 
 function saveQuota(q) {
-  localStorage.setItem(AI_QUOTA_KEY, JSON.stringify(q));
+  safeSetItem(AI_QUOTA_KEY, JSON.stringify(q));
 }
 
 export function useAI() {

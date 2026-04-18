@@ -13,7 +13,7 @@ import { computeStats } from './utils/stats.js';
 import { exportFile } from './utils/export.js';
 import { READABILITY_TARGETS } from './constants/wordlists.js';
 import { useAI } from './hooks/useAI.js';
-import { useLocalStorage, useDebouncedLocalStorage } from './hooks/useLocalStorage.js';
+import { useLocalStorage, useDebouncedLocalStorage, safeSetItem } from './hooks/useLocalStorage.js';
 
 // ── Synonym Tooltip ───────────────────────────────────────────────────────────
 function SynonymTooltip({ data, pos, onSelect, onClose, loading }) {
@@ -126,7 +126,7 @@ export default function App() {
 
   function applyText(newText) {
     setText(newText);
-    localStorage.setItem('gmw-text', newText);
+    safeSetItem('gmw-text', newText);
     setSaveStatus('Saved');
     doAnalyze(newText, target);
     setTimeout(() => setSaveStatus(''), 2000);
@@ -306,6 +306,7 @@ export default function App() {
         aiLoading={isAILoading}
         onGrammar={handleGrammar} onReview={handleReview} onCleanup={handleCleanup} onTone={handleToneOpen}
         backendAvailable={backendAvailable}
+        hasText={!!text.trim()}
       />
 
       {/* AI error banner */}

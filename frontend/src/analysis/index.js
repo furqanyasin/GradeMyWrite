@@ -3,45 +3,49 @@ import { CLICHES } from '../constants/cliches.js';
 
 // ── Syllable counter (improved — matches Hemingway more closely) ──────────────
 
+const SYLLABLE_EXCEPTIONS = {
+  // Short words
+  'the':1,'a':1,'an':1,'i':1,'are':1,'were':1,'hour':1,'our':1,'fire':2,'hire':2,'wire':2,'tire':2,
+  // Common miscounts
+  'every':3,'everyone':3,'everybody':4,'business':3,'beautiful':4,'probably':3,'different':3,
+  'comfortable':4,'vegetable':4,'chocolate':3,'interesting':4,'family':3,'history':3,'memory':3,
+  'poetry':3,'delivery':4,'category':4,'general':3,'several':3,'several':3,'usually':4,'diamond':3,
+  'biological':5,'meteor':3,'meteorological':7,'create':2,'creation':3,'create':2,'area':3,'ideal':3,
+  'idea':3,'idealism':5,'theory':3,'serious':3,'various':3,'curious':3,'previous':3,'obvious':3,
+  'science':2,'conscience':2,'situation':4,'situation':4,'nation':2,'motion':2,'dimension':3,
+  'especially':4,'particularly':5,'community':4,'society':4,'university':5,'ability':4,'authority':4,
+  'reality':4,'opportunity':5,'responsibility':6,'information':4,'education':4,'conversation':4,
+  'communication':5,'organization':5,'environment':4,'development':4,'management':3,'government':3,
+  'experience':4,'experiences':4,'experienced':4,'experiencing':5,
+};
+
 export function countSyllables(word) {
   word = word.toLowerCase().replace(/[^a-z]/g, '');
   if (!word) return 0;
-  if (word.length <= 3) return 1;
-
-  // Common exceptions
-  const exceptions = {
-    'the': 1, 'a': 1, 'i': 1, 'are': 1, 'were': 1, 'every': 3,
-    'business': 3, 'beautiful': 4, 'probably': 3, 'different': 3,
-    'comfortable': 4, 'vegetable': 4, 'chocolate': 3, 'interesting': 4,
-  };
-  if (exceptions[word] !== undefined) return exceptions[word];
+  if (word.length <= 2) return 1;
+  if (SYLLABLE_EXCEPTIONS[word] !== undefined) return SYLLABLE_EXCEPTIONS[word];
 
   let count = 0;
   let prevVowel = false;
-
   for (let i = 0; i < word.length; i++) {
     const isVowel = /[aeiouy]/.test(word[i]);
     if (isVowel && !prevVowel) count++;
     prevVowel = isVowel;
   }
 
-  // Silent 'e' at end (not after vowel, not 'le')
+  // Silent 'e' at end — "make" → 1, "she" → 1; keep ee (vowel-e); keep -le (consonant+le pronounces e)
   if (word.endsWith('e') && !/[aeiouy]e$/.test(word) && !word.endsWith('le')) {
     count = Math.max(1, count - 1);
   }
-  // Words ending in 'le' count the 'le' as a syllable if preceded by a consonant
-  if (word.endsWith('le') && word.length > 2 && !/[aeiouy]le$/.test(word)) {
-    count = Math.max(1, count); // already counted correctly
+  // Note: consonant + 'le' already counted correctly — the 'e' in 'le' forms a vowel group
+  // Silent -ed after non-t/d consonant ("walked" = 1, not 2; but "wanted" = 2)
+  if (word.endsWith('ed') && word.length > 3 && !/[td]ed$/.test(word)) {
+    count = Math.max(1, count - 1);
   }
-  // 'es' / 'ed' endings often silent
-  if (word.endsWith('es') || word.endsWith('ed')) {
-    if (!/[ts]ed$/.test(word) && !/[sz]es$/.test(word)) {
-      count = Math.max(1, count - 1);
-    }
+  // Silent -es after most consonants ("stopes" keeps; "boxes" keeps; default reduce)
+  if (word.endsWith('es') && word.length > 3 && !/[sxz]es$|[cgh]es$/.test(word)) {
+    count = Math.max(1, count - 1);
   }
-  // 'ion' counts as 2 syllables (e.g. "nation" = na-tion)
-  // already handled by vowel counting
-
   return Math.max(1, count);
 }
 
@@ -114,10 +118,27 @@ export function analyzeText(text, targetGrade) {
     if (!ADVERB_EXCLUSIONS.has(m[1].toLowerCase()))
       issues.adverb.push({ start: m.index, end: m.index + m[0].length, word: m[1] });
 
-  // Passive voice
-  const passiveRe = /\b(am|is|are|was|were|be|been|being)\s+(\w+\s+)?\w+ed\b/gi;
-  while ((m = passiveRe.exec(text)) !== null)
+  // Passive voice — match be-verb + optional adverb(s) + past participle.
+  // Catches -ed participles and a large set of irregular participles.
+  // Filters out common adjectival-ed words that follow "feel/look" etc. by
+  // requiring the participle to be preceded directly by a be-verb.
+  const IRREGULAR_PARTICIPLES = 'taken|given|seen|shown|written|chosen|spoken|stolen|broken|frozen|driven|beaten|eaten|fallen|forgotten|gotten|hidden|ridden|risen|woken|worn|torn|thrown|known|grown|flown|drawn|borne|born|sworn|blown|drunk|sung|sunk|swum|begun|rung|run|done|gone|come|become|built|bought|brought|caught|fought|thought|taught|sought|held|heard|kept|left|lost|made|met|paid|read|said|sent|set|sold|told|found|stood|stuck|won|put|cut|hit|hurt|let|shut|split|spread|cost|burst|bent|felt|crept|dealt|dreamt|meant|slept|swept|wept|leapt|knelt|forgiven|proven|shaken|awoken|overcome';
+  const ADJECTIVAL_ED = new Set([
+    // -ed words that function as adjectives, not passive constructions
+    'interested','excited','bored','tired','worried','surprised','concerned',
+    'pleased','satisfied','confused','amazed','frustrated','scared','frightened',
+    'annoyed','relaxed','delighted','disappointed','embarrassed','exhausted',
+    'stressed','involved','related','known','supposed','used','based',
+  ]);
+  const passiveRe = new RegExp(
+    `\\b(am|is|are|was|were|be|been|being)\\s+((?:\\w+ly\\s+){0,2})(\\w+ed|${IRREGULAR_PARTICIPLES})\\b`,
+    'gi'
+  );
+  while ((m = passiveRe.exec(text)) !== null) {
+    const participle = m[3].toLowerCase();
+    if (ADJECTIVAL_ED.has(participle)) continue;
     issues.passive.push({ start: m.index, end: m.index + m[0].length, phrase: m[0] });
+  }
 
   // Qualifiers
   [...QUALIFIERS].sort((a, b) => b.length - a.length).forEach(q => {
@@ -140,18 +161,22 @@ export function analyzeText(text, targetGrade) {
       issues.cliche.push({ start: m.index, end: m.index + m[0].length, phrase: m[0] });
   });
 
-  // Word repetition
-  const words = text.toLowerCase().match(/\b[a-z]{3,}\b/g) || [];
+  // Word repetition — token = letters with optional internal apostrophe/hyphen
+  // so "well-being" and "don't" stay intact rather than splitting into pieces.
+  const TOKEN_RE = /[a-zA-Z][a-zA-Z'\u2019\-]*[a-zA-Z]|[a-zA-Z]/g;
+  const normalize = w => w.toLowerCase().replace(/\u2019/g, "'");
+  const rawTokens = text.match(TOKEN_RE) || [];
+  const words = rawTokens.map(normalize).filter(w => w.length >= 3);
   if (words.length >= 20) {
     const freq = {};
     words.forEach(w => { if (!STOP_WORDS.has(w)) freq[w] = (freq[w] || 0) + 1; });
     const threshold = Math.max(3, (words.length / 100) * 3);
     const repeated = new Set(Object.keys(freq).filter(w => freq[w] >= threshold));
     if (repeated.size) {
-      const re = /\b[a-z]{3,}\b/gi;
+      const re = new RegExp(TOKEN_RE.source, 'g');
       while ((m = re.exec(text)) !== null) {
-        const w = m[0].toLowerCase();
-        if (repeated.has(w))
+        const w = normalize(m[0]);
+        if (w.length >= 3 && repeated.has(w))
           issues.repetition.push({ start: m.index, end: m.index + m[0].length, word: w, count: freq[w] });
       }
     }

@@ -29,4 +29,8 @@ export const CLICHES = [
   'light at the end of the tunnel','moving forward','on the fence',
   'pushing the envelope','the writing is on the wall','time will tell',
   'under the radar','up to speed','without further ado',
+  'synergy','going forward','needless to say','without a doubt',
+  'at this juncture','a matter of time','take it to the next level',
+  'push the envelope','boil the ocean','open the kimono','drink the kool-aid',
+  'value add','piece of cake','easy as pie','avoid like the plague',
 ];

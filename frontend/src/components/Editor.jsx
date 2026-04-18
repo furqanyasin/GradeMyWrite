@@ -45,6 +45,22 @@ export default function Editor({ text, issues, mode, visibility, onTextChange, o
     });
   }
 
+  function handlePaste(e) {
+    // Sanitize rich-text paste to plain text so no styles/images enter the DOM
+    e.preventDefault();
+    const plain = (e.clipboardData || window.clipboardData).getData('text/plain');
+    if (!plain) return;
+    if (document.queryCommandSupported && document.queryCommandSupported('insertText')) {
+      document.execCommand('insertText', false, plain);
+    } else {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return;
+      sel.getRangeAt(0).deleteContents();
+      sel.getRangeAt(0).insertNode(document.createTextNode(plain));
+      sel.collapseToEnd();
+    }
+  }
+
   function handleDoubleClick(e) {
     if (!onWordDoubleClick) return;
     const sel = window.getSelection();
@@ -73,8 +89,12 @@ export default function Editor({ text, issues, mode, visibility, onTextChange, o
       onCompositionEnd={() => { isComposing.current = false; handleInput(); }}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
-      className="text-gray-900 dark:text-gray-100 focus:outline-none"
+      onPaste={handlePaste}
+      className="text-gray-900 dark:text-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-inset rounded"
       spellCheck
+      role="textbox"
+      aria-multiline="true"
+      aria-label="Writing editor"
     />
   );
 }

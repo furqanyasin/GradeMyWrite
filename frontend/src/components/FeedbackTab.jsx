@@ -59,7 +59,7 @@ export default function FeedbackTab() {
       try {
         const stored = JSON.parse(localStorage.getItem('gmw-feedback') || '[]');
         stored.push({ ...payload, created_at: new Date().toISOString() });
-        localStorage.setItem('gmw-feedback', JSON.stringify(stored));
+        try { localStorage.setItem('gmw-feedback', JSON.stringify(stored)); } catch {}
         setStatus('success');
         setMessage(''); setEmail(''); setRating(0);
       } catch {

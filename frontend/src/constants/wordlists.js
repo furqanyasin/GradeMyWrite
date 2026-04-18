@@ -5,10 +5,23 @@ export const READABILITY_TARGETS = {
 };
 
 export const ADVERB_EXCLUSIONS = new Set([
-  'only','early','family','likely','lovely','friendly','lonely','ugly',
-  'deadly','lively','silly','holy','belly','ally','bully','daily','rally',
-  'tally','valley','really','very','already','finally','nearly','clearly',
-  'simply','hardly','barely','mostly','lately','fly','dry','sky',
+  // Adjectives ending in -ly (not adverbs)
+  'only','early','likely','lovely','friendly','lonely','ugly','deadly','lively','silly','holy',
+  'daily','weekly','monthly','yearly','costly','worldly','orderly','elderly','timely','manly',
+  'womanly','motherly','fatherly','brotherly','sisterly','cowardly','heavenly','heavenly',
+  'ghastly','ghostly','godly','homely','kindly','leisurely','likely','lovely','neighborly',
+  'portly','saintly','scholarly','stately','unruly','worldly','wobbly','bubbly','crumbly',
+  // Nouns ending in -ly
+  'family','belly','ally','bully','rally','tally','valley','jelly','folly','holly','ivy',
+  'lily','rally','sally','dolly','jolly','polly','molly','kelly','kitty','willy','billy',
+  // Verbs ending in -ly (commonly misdetected as adverbs)
+  'reply','apply','supply','comply','imply','multiply','simplify','amplify','rely','ally',
+  'certify','classify','clarify','dignify','horrify','identify','intensify','justify',
+  'modify','notify','occupy','pacify','purify','qualify','quantify','rectify','satisfy',
+  'signify','specify','terrify','testify','unify','verify','glorify','magnify','nullify',
+  // Time/frequency adverbs already in use as expected vocab
+  'really','very','already','finally','nearly','clearly','simply','hardly','barely','mostly',
+  'lately','fly','dry','sky','july','ply','shy','spy','try','why','by','my',
 ]);
 
 export const QUALIFIERS = [
@@ -21,30 +34,40 @@ export const QUALIFIERS = [
 ];
 
 export const COMPLEX_WORDS = {
+  // Single-word swaps (deduplicated, audited)
   'utilize':'use','utilise':'use','commence':'start','terminate':'end',
   'approximately':'about','additional':'more','assistance':'help',
   'attempt':'try','demonstrate':'show','facilitate':'help',
-  'implement':'do','numerous':'many','obtain':'get',
+  'implement':'carry out','numerous':'many','obtain':'get',
   'regarding':'about','sufficient':'enough','purchase':'buy','inquire':'ask',
   'require':'need','indicate':'show','provide':'give',
-  'ensure':'make sure','inform':'tell',
-  'encounter':'meet','possess':'have','maintain':'keep','represent':'show',
-  'constitute':'make up','subsequently':'then','previously':'before',
-  'frequently':'often','occasionally':'sometimes','immediately':'now',
-  'residence':'home','employment':'work','individual':'person',
-  'component':'part','initiate':'start','accomplish':'do','determine':'find',
-  'formulate':'make','generate':'make','identify':'find','modify':'change',
-  'monitor':'watch','notify':'tell','optimize':'improve','prioritize':'rank',
-  'validate':'check','verify':'check',
-  'accumulate':'gather','administer':'manage','allocate':'give','anticipate':'expect',
-  'collaborate':'work together','comprehend':'understand','contribute':'add',
-  'coordinate':'manage','eliminate':'remove',
-  'enhance':'improve','establish':'set up','evaluate':'assess','exceed':'go beyond',
-  'expedite':'speed up','finalize':'finish','incorporate':'include',
-  'leverage':'use','mitigate':'reduce','necessitate':'need','optimal':'best',
-  'proceed':'go','prohibit':'ban','rationale':'reason',
-  'reimburse':'pay back','reside':'live','resolve':'fix','retain':'keep',
-  'subsequent':'next','transmit':'send',
+  'ensure':'make sure','inform':'tell','encounter':'meet','possess':'have',
+  'maintain':'keep','represent':'show','constitute':'make up',
+  'subsequently':'then','previously':'before','frequently':'often',
+  'occasionally':'sometimes','immediately':'now','residence':'home',
+  'employment':'work','individual':'person','component':'part',
+  'initiate':'start','accomplish':'complete','determine':'find',
+  'formulate':'create','generate':'produce','identify':'find',
+  'modify':'change','monitor':'watch','notify':'tell','optimize':'improve',
+  'prioritize':'rank','validate':'check','verify':'check',
+  'accumulate':'gather','administer':'manage','allocate':'assign',
+  'anticipate':'expect','collaborate':'work together','comprehend':'understand',
+  'contribute':'add','coordinate':'manage','eliminate':'remove',
+  'enhance':'improve','establish':'set up','evaluate':'assess',
+  'exceed':'go beyond','expedite':'speed up','finalize':'finish',
+  'incorporate':'include','leverage':'use','mitigate':'reduce',
+  'necessitate':'need','optimal':'best','parameter':'setting',
+  'parameters':'settings','proceed':'go','prohibit':'ban',
+  'rationale':'reason','reimburse':'pay back','reside':'live',
+  'resolve':'fix','retain':'keep','subsequent':'next','transmit':'send',
+  'endeavor':'try','endeavour':'try','methodology':'method',
+  'methodologies':'methods','procedure':'process','procedures':'processes',
+  // Phrase-level verbosity swaps
+  'in order to':'to','due to the fact that':'because',
+  'with regard to':'about','in regard to':'about',
+  'for the purpose of':'to','at this point in time':'now',
+  'a large number of':'many','a majority of':'most',
+  'in the event that':'if','in spite of the fact that':'although',
 };
 
 export const STOP_WORDS = new Set([

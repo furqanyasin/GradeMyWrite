@@ -8,9 +8,11 @@ function IssueRow({ type, label, colorDot, count, visible, onToggle }) {
       <div className="flex items-center gap-2 min-w-0">
         <button
           onClick={() => onToggle(type)}
-          className={`text-base flex-shrink-0 transition-opacity ${visible ? 'opacity-100' : 'opacity-25'} hover:opacity-60`}
+          className={`text-base flex-shrink-0 transition-opacity ${visible ? 'opacity-100' : 'opacity-25'} hover:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded`}
           title={visible ? 'Hide highlights' : 'Show highlights'}
-        >👁</button>
+          aria-label={`${visible ? 'Hide' : 'Show'} ${label}`}
+          aria-pressed={visible}
+        ><span aria-hidden="true">👁</span></button>
         <span className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-gray-300 truncate">
           <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0 inline-block" style={{ background: colorDot }} />
           {label}
@@ -49,10 +51,16 @@ export default function Sidebar({ stats, issues, visibility, onToggleVisibility,
         {/* Grade */}
         <div className="text-center mb-4 pb-4 border-b border-gray-200 dark:border-gray-700">
           <div className="text-5xl font-bold text-gray-900 dark:text-gray-100 tabular-nums">
-            {stats.fkGrade > 0 ? Math.round(stats.fkGrade) : '—'}
+            {stats.words >= 20 && stats.fkGrade > 0 ? Math.round(stats.fkGrade) : '—'}
           </div>
           <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">Readability Grade</div>
-          <div className={`text-sm font-semibold mt-1 ${color}`}>{stats.fkGrade > 0 ? label : '—'}</div>
+          <div className={`text-sm font-semibold mt-1 ${color}`}>
+            {stats.words >= 20 && stats.fkGrade > 0
+              ? label
+              : stats.words > 0
+                ? <span className="text-gray-400 dark:text-gray-500 font-normal italic">Too short to grade</span>
+                : '—'}
+          </div>
         </div>
 
         {/* Target */}

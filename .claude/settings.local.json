@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node --check routes/ai.js)",
+      "Bash(node --check routes/feedback.js)",
+      "Bash(node --check server.js)"
+    ]
+  }
+}
