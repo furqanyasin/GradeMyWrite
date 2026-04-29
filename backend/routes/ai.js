@@ -19,14 +19,38 @@ async function callClaude(model, system, userMsg, maxTokens = 512) {
   return msg.content[0].text;
 }
 
-// Strips markdown code fences then parses JSON
+// Strips markdown code fences then parses JSON. Throws a tagged error on
+// malformed responses so routes can return a clean 502 to the client.
 function parseJSON(raw) {
-  const stripped = raw
+  const stripped = String(raw || '')
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```\s*$/, '')
     .trim();
-  return JSON.parse(stripped);
+  try {
+    return JSON.parse(stripped);
+  } catch (e) {
+    const err = new Error('Malformed AI response');
+    err.code = 'BAD_JSON';
+    err.raw = stripped.slice(0, 500);
+    throw err;
+  }
+}
+
+// Wraps a route handler so BAD_JSON becomes a 502 (upstream malformed) and
+// everything else becomes a 500 with the configured message. Keeps each
+// endpoint's try/catch terse.
+function aiHandler(label, fn) {
+  return async (req, res) => {
+    try { await fn(req, res); }
+    catch (e) {
+      console.error(`/${label} error:`, e.message);
+      if (e.code === 'BAD_JSON') {
+        return res.status(502).json({ error: 'AI response was malformed, try again' });
+      }
+      res.status(500).json({ error: `${label} failed` });
+    }
+  };
 }
 
 // ── POST /api/ai/rewrite ──────────────────────────────────────────────────────

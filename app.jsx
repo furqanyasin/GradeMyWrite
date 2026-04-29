@@ -3,6 +3,25 @@
 
 const { useState, useEffect, useRef, useCallback } = React;
 
+// ─── Safe storage (handles QuotaExceededError) ───────────────────────────────
+let __quotaWarned = false;
+function safeSetItem(key, value) {
+  try { safeSetItem(key, value); return true; }
+  catch (e) {
+    if (!__quotaWarned && e && (e.name === 'QuotaExceededError' || e.code === 22)) {
+      __quotaWarned = true;
+      try {
+        const b = document.createElement('div');
+        b.textContent = 'Auto-save unavailable — storage full. Export to keep your work.';
+        b.style.cssText = 'position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);z-index:9999;background:#dc2626;color:#fff;padding:.6rem 1rem;border-radius:6px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.2);';
+        document.body.appendChild(b);
+        setTimeout(() => b.remove(), 8000);
+      } catch {}
+    }
+    return false;
+  }
+}
+
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const READABILITY_TARGETS = {
@@ -12,10 +31,19 @@ const READABILITY_TARGETS = {
 };
 
 const ADVERB_EXCLUSIONS = new Set([
-  'only','early','family','likely','lovely','friendly','lonely','ugly',
-  'deadly','lively','silly','holy','belly','ally','bully','daily','rally',
-  'tally','valley','really','very','already','finally','nearly','clearly',
-  'simply','hardly','barely','mostly','lately','mostly','erly','fly','dry','sky',
+  'only','early','likely','lovely','friendly','lonely','ugly','deadly','lively','silly','holy',
+  'daily','weekly','monthly','yearly','costly','worldly','orderly','elderly','timely','manly',
+  'womanly','motherly','fatherly','brotherly','sisterly','cowardly','heavenly','ghastly','ghostly',
+  'godly','homely','kindly','leisurely','neighborly','portly','saintly','scholarly','stately',
+  'unruly','wobbly','bubbly','crumbly',
+  'family','belly','ally','bully','rally','tally','valley','jelly','folly','holly','lily',
+  'sally','dolly','jolly','polly','molly','kelly','kitty','willy','billy',
+  'reply','apply','supply','comply','imply','multiply','simplify','amplify','rely',
+  'certify','classify','clarify','dignify','horrify','identify','intensify','justify',
+  'modify','notify','occupy','pacify','purify','qualify','quantify','rectify','satisfy',
+  'signify','specify','terrify','testify','unify','verify','glorify','magnify','nullify',
+  'really','very','already','finally','nearly','clearly','simply','hardly','barely','mostly',
+  'lately','fly','dry','sky','july','ply','shy','spy','try','why',
 ]);
 
 const QUALIFIERS = [
@@ -31,7 +59,7 @@ const COMPLEX_WORDS = {
   'utilize':'use','utilise':'use','commence':'start','terminate':'end',
   'approximately':'about','additional':'more','assistance':'help',
   'attempt':'try','demonstrate':'show','facilitate':'help',
-  'implement':'do','numerous':'many','obtain':'get','prior to':'before',
+  'implement':'carry out','numerous':'many','obtain':'get','prior to':'before',
   'regarding':'about','sufficient':'enough','purchase':'buy','inquire':'ask',
   'require':'need','request':'ask','indicate':'show','provide':'give',
   'ensure':'make sure','inform':'tell','consider':'think about',
@@ -39,19 +67,26 @@ const COMPLEX_WORDS = {
   'constitute':'make up','subsequently':'then','previously':'before',
   'frequently':'often','occasionally':'sometimes','immediately':'now',
   'residence':'home','location':'place','employment':'work','individual':'person',
-  'component':'part','initiate':'start','accomplish':'do','determine':'find',
-  'formulate':'make','generate':'make','identify':'find','modify':'change',
+  'component':'part','initiate':'start','accomplish':'complete','determine':'find',
+  'formulate':'create','generate':'produce','identify':'find','modify':'change',
   'monitor':'watch','notify':'tell','optimize':'improve','prioritize':'rank',
-  'sufficient':'enough','utilize':'use','validate':'check','verify':'check',
-  'accumulate':'gather','administer':'manage','allocate':'give','anticipate':'expect',
-  'collaborate':'work together','comprehend':'understand','contribute':'add',
-  'coordinate':'manage','deprecate':'phase out','eliminate':'remove',
-  'enhance':'improve','establish':'set up','evaluate':'assess','exceed':'go beyond',
+  'validate':'check','verify':'check','accumulate':'gather','administer':'manage',
+  'allocate':'assign','anticipate':'expect','collaborate':'work together',
+  'comprehend':'understand','contribute':'add','coordinate':'manage',
+  'deprecate':'phase out','eliminate':'remove','enhance':'improve',
+  'establish':'set up','evaluate':'assess','exceed':'go beyond',
   'expedite':'speed up','finalize':'finish','incorporate':'include',
   'leverage':'use','mitigate':'reduce','necessitate':'need','optimal':'best',
-  'parameter':'limit','proceed':'go','prohibit':'ban','rationale':'reason',
-  'reimburse':'pay back','reside':'live','resolve':'fix','retain':'keep',
-  'subsequent':'next','terminate':'end','transmit':'send','utilize':'use',
+  'parameter':'setting','parameters':'settings','proceed':'go','prohibit':'ban',
+  'rationale':'reason','reimburse':'pay back','reside':'live','resolve':'fix',
+  'retain':'keep','subsequent':'next','transmit':'send',
+  'endeavor':'try','endeavour':'try','methodology':'method',
+  'methodologies':'methods','procedure':'process','procedures':'processes',
+  'in order to':'to','due to the fact that':'because',
+  'with regard to':'about','in regard to':'about',
+  'for the purpose of':'to','at this point in time':'now',
+  'a large number of':'many','a majority of':'most',
+  'in the event that':'if','in spite of the fact that':'although',
 };
 
 const CLICHES = [
@@ -85,6 +120,10 @@ const CLICHES = [
   'light at the end of the tunnel','moving forward','on the fence',
   'pushing the envelope','the writing is on the wall','time will tell',
   'under the radar','up to speed','when pigs fly','without further ado',
+  'synergy','going forward','needless to say','without a doubt',
+  'at this juncture','a matter of time','take it to the next level',
+  'push the envelope','boil the ocean','open the kimono','drink the kool-aid',
+  'value add','piece of cake','easy as pie','avoid like the plague',
 ];
 
 const STOP_WORDS = new Set([
@@ -111,12 +150,34 @@ const STOP_WORDS = new Set([
 
 // ─── Analysis Engine ──────────────────────────────────────────────────────────
 
+const SYLLABLE_EXCEPTIONS = {
+  'the':1,'a':1,'an':1,'i':1,'are':1,'were':1,'hour':1,'our':1,'fire':2,'hire':2,'wire':2,'tire':2,
+  'every':3,'everyone':3,'everybody':4,'business':3,'beautiful':4,'probably':3,'different':3,
+  'comfortable':4,'vegetable':4,'chocolate':3,'interesting':4,'family':3,'history':3,'memory':3,
+  'poetry':3,'delivery':4,'category':4,'general':3,'several':3,'usually':4,'diamond':3,
+  'create':2,'creation':3,'area':3,'ideal':3,'idea':3,'serious':3,'various':3,'curious':3,
+  'previous':3,'obvious':3,'science':2,'situation':4,'nation':2,'motion':2,'dimension':3,
+  'especially':4,'particularly':5,'community':4,'society':4,'university':5,'ability':4,
+  'authority':4,'reality':4,'opportunity':5,'responsibility':6,'information':4,'education':4,
+  'conversation':4,'communication':5,'organization':5,'environment':4,'development':4,
+  'management':3,'government':3,'experience':4,'experiences':4,'experienced':4,'experiencing':5,
+};
+
 function countSyllables(word) {
   word = word.toLowerCase().replace(/[^a-z]/g, '');
   if (!word) return 0;
-  const matches = word.match(/[aeiouy]+/g);
-  let count = matches ? matches.length : 1;
-  if (word.endsWith('e') && count > 1) count--;
+  if (word.length <= 2) return 1;
+  if (SYLLABLE_EXCEPTIONS[word] !== undefined) return SYLLABLE_EXCEPTIONS[word];
+
+  let count = 0, prevVowel = false;
+  for (let i = 0; i < word.length; i++) {
+    const isVowel = /[aeiouy]/.test(word[i]);
+    if (isVowel && !prevVowel) count++;
+    prevVowel = isVowel;
+  }
+  if (word.endsWith('e') && !/[aeiouy]e$/.test(word) && !word.endsWith('le')) count = Math.max(1, count - 1);
+  if (word.endsWith('ed') && word.length > 3 && !/[td]ed$/.test(word)) count = Math.max(1, count - 1);
+  if (word.endsWith('es') && word.length > 3 && !/[sxz]es$|[cgh]es$/.test(word)) count = Math.max(1, count - 1);
   return Math.max(1, count);
 }
 
@@ -179,9 +240,13 @@ function analyzeText(text, targetGrade) {
     }
   }
 
-  // Passive voice
-  const passiveRe = /\b(am|is|are|was|were|be|been|being)\s+(\w+\s+)?\w+ed\b/gi;
+  // Passive voice — irregular participles + adjectival-ed filter
+  const IRREGULAR_PARTICIPLES = 'taken|given|seen|shown|written|chosen|spoken|stolen|broken|frozen|driven|beaten|eaten|fallen|forgotten|gotten|hidden|ridden|risen|woken|worn|torn|thrown|known|grown|flown|drawn|borne|born|sworn|blown|drunk|sung|sunk|swum|begun|rung|run|done|gone|come|become|built|bought|brought|caught|fought|thought|taught|sought|held|heard|kept|left|lost|made|met|paid|read|said|sent|set|sold|told|found|stood|stuck|won|put|cut|hit|hurt|let|shut|split|spread|cost|burst|bent|felt|crept|dealt|dreamt|meant|slept|swept|wept|leapt|knelt|forgiven|proven|shaken|awoken|overcome';
+  const ADJECTIVAL_ED = new Set(['interested','excited','bored','tired','worried','surprised','concerned','pleased','satisfied','confused','amazed','frustrated','scared','frightened','annoyed','relaxed','delighted','disappointed','embarrassed','exhausted','stressed','involved','related','known','supposed','used','based']);
+  const passiveRe = new RegExp(`\\b(am|is|are|was|were|be|been|being)\\s+((?:\\w+ly\\s+){0,2})(\\w+ed|${IRREGULAR_PARTICIPLES})\\b`, 'gi');
   while ((m = passiveRe.exec(text)) !== null) {
+    const participle = m[3].toLowerCase();
+    if (ADJECTIVAL_ED.has(participle)) continue;
     issues.passive.push({ start: m.index, end: m.index + m[0].length, phrase: m[0] });
   }
 
@@ -212,8 +277,12 @@ function analyzeText(text, targetGrade) {
     }
   });
 
-  // Word repetition
-  const words = text.toLowerCase().match(/\b[a-z]{3,}\b/g) || [];
+  // Word repetition — token = letters with optional internal apostrophe/hyphen
+  // so "well-being" and "don't" stay intact rather than splitting into pieces.
+  const TOKEN_RE_SRC = "[a-zA-Z][a-zA-Z'\u2019\\-]*[a-zA-Z]|[a-zA-Z]";
+  const normalize = w => w.toLowerCase().replace(/\u2019/g, "'");
+  const rawTokens = text.match(new RegExp(TOKEN_RE_SRC, 'g')) || [];
+  const words = rawTokens.map(normalize).filter(w => w.length >= 3);
   const totalWords = words.length;
   if (totalWords >= 20) {
     const freq = {};
@@ -223,10 +292,10 @@ function analyzeText(text, targetGrade) {
     const threshold = Math.max(3, (totalWords / 100) * 3);
     const repeated = new Set(Object.keys(freq).filter(w => freq[w] >= threshold));
     if (repeated.size > 0) {
-      const wordRe = /\b[a-z]{3,}\b/gi;
+      const wordRe = new RegExp(TOKEN_RE_SRC, 'g');
       while ((m = wordRe.exec(text)) !== null) {
-        const w = m[0].toLowerCase();
-        if (repeated.has(w)) {
+        const w = normalize(m[0]);
+        if (w.length >= 3 && repeated.has(w)) {
           const intensity = Math.min(freq[w] / 10, 1);
           issues.repetition.push({ start: m.index, end: m.index + m[0].length, word: w, count: freq[w], intensity });
         }
@@ -531,10 +600,12 @@ function Sidebar({ stats, issues, visibility, onToggleVisibility, target, onTarg
       <div className="flex items-center gap-2">
         <button
           onClick={() => onToggleVisibility(type)}
-          className={`text-sm ${visibility[type] ? 'opacity-100' : 'opacity-30'} hover:opacity-70 transition-opacity`}
+          className={`text-sm ${visibility[type] ? 'opacity-100' : 'opacity-30'} hover:opacity-70 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded`}
           title={visibility[type] ? 'Hide' : 'Show'}
+          aria-label={`${visibility[type] ? 'Hide' : 'Show'} ${lbl}`}
+          aria-pressed={visibility[type]}
         >
-          👁
+          <span aria-hidden="true">👁</span>
         </button>
         <span className="flex items-center gap-1 text-sm text-gray-700 dark:text-gray-300">
           <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: colorDot }}></span>
@@ -698,10 +769,12 @@ function Toolbar({ mode, onModeToggle, onExport, onCopy, onClear, darkMode, onDa
 
       <button
         onClick={onDarkToggle}
-        className="px-3 py-1.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
+        className="px-3 py-1.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         title="Toggle dark mode"
+        aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+        aria-pressed={darkMode}
       >
-        {darkMode ? '☀️' : '🌙'}
+        <span aria-hidden="true">{darkMode ? '☀️' : '🌙'}</span>
       </button>
 
       <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">{saveStatus}</span>
@@ -741,7 +814,7 @@ function App() {
   // Dark mode
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
-    localStorage.setItem('gmw-dark', darkMode ? '1' : '0');
+    safeSetItem('gmw-dark', darkMode ? '1' : '0');
   }, [darkMode]);
 
   function runAnalysis(t, tgt) {
@@ -771,6 +844,21 @@ function App() {
     }
   }, [text, issues, mode, visibility]);
 
+  function handlePaste(e) {
+    e.preventDefault();
+    const plain = (e.clipboardData || window.clipboardData).getData('text/plain');
+    if (!plain) return;
+    if (document.queryCommandSupported && document.queryCommandSupported('insertText')) {
+      document.execCommand('insertText', false, plain);
+    } else {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return;
+      sel.getRangeAt(0).deleteContents();
+      sel.getRangeAt(0).insertNode(document.createTextNode(plain));
+      sel.collapseToEnd();
+    }
+  }
+
   function handleInput() {
     if (isComposing.current) return;
     const el = editorRef.current;
@@ -788,7 +876,7 @@ function App() {
     setSaveStatus('Unsaved changes');
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      localStorage.setItem('gmw-text', newText);
+      safeSetItem('gmw-text', newText);
       setSaveStatus('Saved');
       setTimeout(() => setSaveStatus(''), 2000);
     }, 1000);
@@ -836,28 +924,53 @@ function App() {
 
   function applyTextChange(newText) {
     setText(newText);
-    localStorage.setItem('gmw-text', newText);
+    safeSetItem('gmw-text', newText);
     setSaveStatus('Saved');
     runAnalysis(newText, target);
   }
 
   // Export
   function handleExport(ext) {
+    const escHtml = s => String(s).replace(/[&<>"']/g, c =>
+      ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     let content = text;
     let mime = 'text/plain';
     let filename = 'essay' + ext;
     if (ext === '.md') {
-      content = text;
+      content = text.replace(/\r\n/g,'\n').split(/\n{2,}/).map(p => p.trim()).filter(Boolean).join('\n\n') + '\n';
       mime = 'text/markdown';
     } else if (ext === '.html') {
-      content = `<!DOCTYPE html>\n<html>\n<head><meta charset="UTF-8"><title>Export</title></head>\n<body>\n${text.replace(/\n/g,'<br>')}\n</body>\n</html>`;
+      const paragraphs = text.replace(/\r\n/g,'\n').split(/\n{2,}/).map(p => p.trim()).filter(Boolean)
+        .map(p => `    <p>${escHtml(p).replace(/\n/g,'<br>')}</p>`).join('\n');
+      content = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GradeMyWrite Export</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+           max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.7; color: #111; }
+    p { margin: 0 0 1rem; }
+  </style>
+</head>
+<body>
+${paragraphs}
+</body>
+</html>
+`;
       mime = 'text/html';
     }
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = filename; a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error('Export failed:', e);
+      alert('Could not export the file.');
+    }
   }
 
   function handleCopy() {
@@ -902,8 +1015,12 @@ function App() {
               onCompositionStart={() => { isComposing.current = true; }}
               onCompositionEnd={() => { isComposing.current = false; handleInput(); }}
               onClick={handleEditorClick}
+              onPaste={handlePaste}
               className="text-gray-900 dark:text-gray-100 focus:outline-none"
               spellCheck
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Writing editor"
             />
           </div>
 

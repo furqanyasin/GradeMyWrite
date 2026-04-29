@@ -8,6 +8,7 @@ export default function Toolbar({
   saveStatus,
   aiLoading, onGrammar, onReview, onCleanup, onTone,
   backendAvailable,
+  hasText = true,
 }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -26,7 +27,7 @@ export default function Toolbar({
   }
 
   const btnBase = 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors';
-  const btnGray = `${btnBase} bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600`;
+  const btnGray = `${btnBase} bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-100 dark:disabled:hover:bg-gray-700`;
   const btnAI   = `${btnBase} bg-gradient-to-r from-violet-500 to-indigo-500 text-white hover:from-violet-600 hover:to-indigo-600 disabled:opacity-60`;
 
   return (
@@ -70,8 +71,13 @@ export default function Toolbar({
 
       {/* Export */}
       <div className="relative">
-        <button onClick={() => setExportOpen(v => !v)} className={btnGray}>Export ▾</button>
-        {exportOpen && (
+        <button
+          onClick={() => setExportOpen(v => !v)}
+          disabled={!hasText}
+          title={!hasText ? 'Nothing to export' : ''}
+          className={btnGray}
+        >Export ▾</button>
+        {exportOpen && hasText && (
           <div className="absolute top-full left-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl z-50 text-xs overflow-hidden">
             {['.txt','.md','.html'].map(ext => (
               <button key={ext} onClick={() => { onExport(ext); setExportOpen(false); }}
@@ -84,13 +90,13 @@ export default function Toolbar({
       </div>
 
       {/* Import */}
-      <button onClick={() => fileRef.current?.click()} className={btnGray} title="Import .txt or .md file">
+      <button onClick={() => fileRef.current?.click()} className={btnGray} title="Import .txt, .md, or .docx file">
         Import
       </button>
-      <input ref={fileRef} type="file" accept=".txt,.md" className="hidden" onChange={handleFileImport} />
+      <input ref={fileRef} type="file" accept=".txt,.md,.docx" className="hidden" onChange={handleFileImport} />
 
-      <button onClick={onCopy} className={btnGray}>Copy</button>
-      <button onClick={onClear} className={btnGray}>Clear</button>
+      <button onClick={onCopy} disabled={!hasText} title={!hasText ? 'Nothing to copy' : ''} className={btnGray}>Copy</button>
+      <button onClick={onClear} disabled={!hasText} title={!hasText ? 'Nothing to clear' : ''} className={btnGray}>Clear</button>
       <button onClick={onDarkToggle} className={btnGray} title="Toggle dark mode">{darkMode ? '☀️' : '🌙'}</button>
 
       {/* Save status */}

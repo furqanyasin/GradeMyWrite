@@ -35,11 +35,26 @@ router.post('/', (req, res) => {
   res.json({ id: entry.id, ok: true });
 });
 
-// ── GET /api/feedback?secret=... ─────────────────────────────────────────────
+// ── GET /api/feedback (admin) ────────────────────────────────────────────────
+// Requires `Authorization: Bearer <FEEDBACK_ADMIN_SECRET>`.
+// The legacy `?secret=` query string is intentionally NOT accepted — query
+// strings get logged by proxies, browser history, and access logs.
 router.get('/', (req, res) => {
-  const { secret } = req.query;
-  if (!process.env.FEEDBACK_ADMIN_SECRET || secret !== process.env.FEEDBACK_ADMIN_SECRET)
-    return res.status(401).json({ error: 'Unauthorized' });
+  const configured = process.env.FEEDBACK_ADMIN_SECRET;
+  if (!configured) return res.status(401).json({ error: 'Unauthorized' });
+
+  const header = req.get('authorization') || '';
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  const provided = match ? match[1] : null;
+
+  // Constant-time compare to avoid leaking the secret length via timing
+  const safeEqual = (a, b) => {
+    if (!a || !b || a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return diff === 0;
+  };
+  if (!safeEqual(provided, configured)) return res.status(401).json({ error: 'Unauthorized' });
 
   const items = db.get('feedback').orderBy('created_at', 'desc').value();
   res.json({ items, total: items.length });

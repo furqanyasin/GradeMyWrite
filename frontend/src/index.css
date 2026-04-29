@@ -2,16 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Highlight mark styles ─────────────────────────────────────────── */
-mark.hl-very-hard  { background: #fca5a5; color: inherit; border-radius: 2px; cursor: pointer; }
-mark.hl-hard       { background: #fde047; color: inherit; border-radius: 2px; cursor: pointer; }
-mark.hl-adverb     { background: #93c5fd; color: inherit; border-radius: 2px; cursor: pointer; }
-mark.hl-passive    { background: #7dd3fc; color: inherit; border-radius: 2px; cursor: pointer; }
-mark.hl-qualifier  { background: #60a5fa; color: inherit; border-radius: 2px; cursor: pointer; }
-mark.hl-complex    { background: #c4b5fd; color: inherit; border-radius: 2px; cursor: pointer; }
-mark.hl-cliche     { background: #fdba74; color: inherit; border-radius: 2px; cursor: pointer; }
-mark.hl-repetition { background: #5eead4; color: inherit; border-radius: 2px; cursor: pointer; }
-mark.hl-consec     { background: transparent; border-bottom: 2px solid #f472b6; cursor: pointer; }
+/* ── Highlight mark styles (colorblind-safe via distinct underline patterns) ── */
+mark[class^="hl-"] { color: inherit; border-radius: 2px; cursor: pointer; padding: 0 1px; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+mark.hl-very-hard  { background: #fca5a5; text-decoration: underline wavy  #b91c1c; }
+mark.hl-hard       { background: #fde047; text-decoration: underline solid #a16207; }
+mark.hl-adverb     { background: #93c5fd; text-decoration: underline dotted #1d4ed8; }
+mark.hl-passive    { background: #7dd3fc; text-decoration: underline dashed #0369a1; }
+mark.hl-qualifier  { background: #60a5fa; text-decoration: underline double #1e40af; }
+mark.hl-complex    { background: #c4b5fd; text-decoration: underline dotted #6d28d9; }
+mark.hl-cliche     { background: #fdba74; text-decoration: underline dashed #c2410c; }
+mark.hl-repetition { background: #5eead4; text-decoration: underline wavy  #0f766e; }
+mark.hl-consec     { background: transparent; border-bottom: 2px dashed #db2777; cursor: pointer; }
 
 /* Dark mode highlights */
 .dark mark.hl-very-hard  { background: #7f1d1d; color: #fecaca; }
